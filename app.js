@@ -281,6 +281,81 @@ $$(".collection-card").forEach((button) => {
   };
 });
 
+/* ===================== DELIVERY ADDRESS FORM ===================== */
+function openAddressForm(orderMessage) {
+  let modal = document.getElementById("deliveryAddressModal");
+
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "deliveryAddressModal";
+    modal.innerHTML = ` <div class="delivery-address-backdrop"> <section class="delivery-address-panel" role="dialog" aria-modal="true" aria-labelledby="deliveryAddressTitle"> <button type="button" class="delivery-address-close" id="deliveryAddressClose" aria-label="Close">×</button> <p class="eyebrow">PURGABHA HOUSE RJ 18</p> <h2 id="deliveryAddressTitle">DELIVERY ADDRESS</h2> <p class="delivery-address-intro">Enter your details to continue your order on WhatsApp.</p> <form id="deliveryAddressForm"> <label>Full name<input name="fullName" autocomplete="name" maxlength="80" required placeholder="Your full name"></label> <label>Mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="15" required placeholder="10-digit mobile number"></label> <label>House / Flat / Street<input name="street" autocomplete="street-address" maxlength="180" required placeholder="House number, street name"></label> <label>Area / Locality<input name="area" maxlength="100" required placeholder="Area or locality"></label> <div class="delivery-address-grid"> <label>City<input name="city" autocomplete="address-level2" maxlength="80" required placeholder="City"></label> <label>State<input name="state" autocomplete="address-level1" maxlength="80" required placeholder="State"></label> </div> <div class="delivery-address-grid"> <label>PIN code<input name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit PIN"></label> <label>Landmark <span>(optional)</span><input name="landmark" maxlength="120" placeholder="Nearby landmark"></label> </div> <p class="delivery-address-error" id="deliveryAddressError" role="alert"></p> <button type="submit" class="dark-btn full" id="deliveryAddressSubmit">CONTINUE TO WHATSAPP ↗</button> <p class="delivery-address-privacy">Your address is used to prepare this WhatsApp order and is not saved by this form.</p> </form> </section> </div>`;
+    document.body.appendChild(modal);
+
+    const style = document.createElement("style");
+    style.id = "deliveryAddressStyles";
+    style.textContent = ` #deliveryAddressModal{position:fixed;inset:0;z-index:10050;display:none;font-family:inherit} #deliveryAddressModal.show{display:block} .delivery-address-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto} .delivery-address-panel{position:relative;background:#f7f4ee;color:#171717;width:min(100%,560px);max-height:92vh;overflow-y:auto;padding:30px;border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.3)} .delivery-address-panel h2{margin:5px 35px 8px 0;font-size:25px} .delivery-address-intro,.delivery-address-privacy{font-size:13px;opacity:.72;line-height:1.5} .delivery-address-close{position:absolute;right:17px;top:12px;border:0;background:transparent;font-size:30px;cursor:pointer;color:inherit} #deliveryAddressForm{display:grid;gap:13px;margin-top:18px} #deliveryAddressForm label{display:grid;gap:6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase} #deliveryAddressForm label span{font-weight:400;text-transform:none;letter-spacing:0} #deliveryAddressForm input{width:100%;min-width:0;padding:12px;border:1px solid #c9c4bb;border-radius:5px;background:#fff;color:#171717;font:inherit;font-size:14px;box-sizing:border-box} .delivery-address-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px} .delivery-address-error{color:#b42318;font-size:13px;margin:0;min-height:0} .delivery-address-privacy{text-align:center;margin:0} @media(max-width:480px){.delivery-address-panel{padding:24px 18px}.delivery-address-grid{grid-template-columns:1fr}} `;
+    document.head.appendChild(style);
+
+    const close = () => modal.classList.remove("show");
+    modal
+      .querySelector("#deliveryAddressClose")
+      .addEventListener("click", close);
+    modal
+      .querySelector(".delivery-address-backdrop")
+      .addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) close();
+      });
+    modal
+      .querySelector("#deliveryAddressForm")
+      .addEventListener("submit", (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const value = (key) => String(data.get(key) || "").trim();
+        const mobile = value("mobile").replace(/[\s()+-]/g, "");
+        const pin = value("pin");
+        const error = modal.querySelector("#deliveryAddressError");
+
+        if (!/^[0-9]{10,13}$/.test(mobile)) {
+          error.textContent =
+            "Please enter a valid mobile number (10–13 digits).";
+          return;
+        }
+        if (!/^[0-9]{6}$/.test(pin)) {
+          error.textContent = "Please enter a valid 6-digit PIN code.";
+          return;
+        }
+
+        const addressLines = [
+          `Customer: ${value("fullName")}`,
+          `Mobile: ${mobile}`,
+          `Address: ${value("street")}`,
+          `Area: ${value("area")}`,
+          `City: ${value("city")}`,
+          `State: ${value("state")}`,
+          `PIN Code: ${pin}`,
+          value("landmark") ? `Landmark: ${value("landmark")}` : "",
+        ].filter(Boolean);
+        const finalMessage = `${orderMessage}\n\nDELIVERY DETAILS:\n${addressLines.join( "\n" )}`;
+
+        if (!settings.whatsapp) {
+          error.textContent =
+            "WhatsApp number is not configured. Please contact the store.";
+          return;
+        }
+
+        const whatsappUrl = `https://wa.me/${ settings.whatsapp }?text=${encodeURIComponent(finalMessage)}`;
+        window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+        close();
+        form.reset();
+      });
+  }
+
+  modal.classList.add("show");
+  const firstInput = modal.querySelector('input[name="fullName"]');
+  if (firstInput) firstInput.focus();
+}
+
 /* ===================== PRODUCT DETAILS ===================== */
 function openProduct(id) {
   selectedProduct = products.find((p) => p.id === id);
@@ -385,11 +460,7 @@ function openProduct(id) {
       `Quantity: 1\n\n` +
       `Please confirm availability and delivery details.`;
 
-    window.open(
-      `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    openAddressForm(message);
   };
 
   updateButtons();
@@ -495,11 +566,7 @@ $("#checkoutBtn").onclick = () => {
     `Total: ${money(total)}\n` +
     `Please confirm availability and delivery details.`;
 
-  window.open(
-    `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(message)}`,
-    "_blank",
-    "noopener"
-  );
+  openAddressForm(message);
 };
 
 /* ===================== MODALS AND TABS ===================== */

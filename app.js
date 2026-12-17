@@ -222,7 +222,7 @@ $("#menuToggle").onclick = () => $(".desktop-nav").classList.toggle("open");
 function productCard(p) {
   const inStock = Number(p.stock) > 0;
 
-  return ` <article class="product-card" data-id="${esc(p.id)}"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}" loading="lazy" > <div class="product-info"> <div> <h3>${esc(p.name)}</h3> <p>${esc(p.category)}</p> <div class="stock-label"> ${inStock ? Number(p.stock) + " IN STOCK" : "OUT OF STOCK"} </div> </div> <span class="price">${money(p.price)}</span> </div> <button type="button" class="dark-btn full card-whatsapp-btn" data-order-id="${esc(p.id)}" ${!inStock ? "disabled" : ""} > ORDER ON WHATSAPP ↗ </button> </article> `;
+  return ` <article class="product-card" data-id="${esc(p.id)}"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}" loading="lazy" > <div class="product-info"> <div> <h3>${esc(p.name)}</h3> <p>${esc(p.category)}</p> <div class="stock-label"> ${inStock ? Number(p.stock) + " IN STOCK" : "OUT OF STOCK"} </div> </div> <span class="price">${money(p.price)}</span> </div> <button type="button" class="dark-btn full view-details-btn" ${!inStock ? "disabled" : ""} > VIEW DETAILS ↗ </button> </article> `;
 }
 
 function renderProducts() {
@@ -250,41 +250,16 @@ function renderProducts() {
 
   $("#homeProducts").innerHTML = products.slice(0, 3).map(productCard).join("");
 
-  // Clicking anywhere on a product card opens its details.
   $$(".product-card").forEach((card) => {
     card.onclick = () => openProduct(card.dataset.id);
   });
 
-  // The WhatsApp button has its own action and does not open the modal.
-  $$(".card-whatsapp-btn").forEach((button) => {
+  $$(".view-details-btn").forEach((button) => {
     button.onclick = (event) => {
       event.stopPropagation();
 
-      const p = products.find((item) => item.id === button.dataset.orderId);
-
-      if (!p) return toast("Product not found");
-
-      if (Number(p.stock) <= 0) {
-        return toast("This product is out of stock");
-      }
-
-      if (!settings.whatsapp) {
-        return toast("WhatsApp number not configured yet");
-      }
-
-      const message =
-        `Hello PURGABHA HOUSE RJ 18!\n\n` +
-        `I want to order this product:\n\n` +
-        `Product: ${p.name}\n` +
-        `Category: ${p.category}\n` +
-        `Price: ${money(p.price)}\n\n` +
-        `Please confirm available sizes and ordering details.`;
-
-      window.open(
-        `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent( message )}`,
-        "_blank",
-        "noopener"
-      );
+      const card = button.closest(".product-card");
+      if (card) openProduct(card.dataset.id);
     };
   });
 }
@@ -314,21 +289,58 @@ function openProduct(id) {
   if (!selectedProduct) return;
 
   const p = selectedProduct;
+  const inStock = Number(p.stock) > 0;
+  const sizes = Array.isArray(p.sizes) ? p.sizes : [];
 
-  $("#productDetail").innerHTML = ` <div class="detail-layout"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}"> <div> <p class="eyebrow">${esc(p.category)}</p> <h2>${esc(p.name)}</h2> <div class="detail-price">${money(p.price)}</div> <p>${esc(p.description || "")}</p> <p class="eyebrow">SELECT SIZE</p> <div class="size-options"> ${(Array.isArray(p.sizes) ? p.sizes : []) .map( (size) => `<button type="button" data-size="${esc(size)}">${esc( size )}</button>` ) .join("")} </div> <p class="small-note"> ${ Number(p.stock) > 0 ? Number(p.stock) + " pieces available" : "Currently out of stock" } </p> <button class="dark-btn full" id="addToBag" ${Number(p.stock) <= 0 ? "disabled" : ""} > ADD TO BAG </button> </div> </div> `;
+  $("#productDetail").innerHTML = ` <div class="detail-layout"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}" > <div> <p class="eyebrow">${esc(p.category)}</p> <h2>${esc(p.name)}</h2> <div class="detail-price">${money(p.price)}</div> <p>${esc(p.description || "")}</p> <p class="eyebrow">SELECT SIZE</p> <div class="size-options"> ${ sizes.length ? sizes .map( (size) => ` <button type="button" data-size="${esc(size)}" ${!inStock ? "disabled" : ""} > ${esc(size)} </button> ` ) .join("") : '<p class="small-note">Sizes not available.</p>' } </div> <p class="small-note" id="sizeMessage"> ${ inStock ? "Please select your size first." : "Currently out of stock." } </p> <div class="product-action-buttons"> <button type="button" class="dark-btn full" id="addToBag" disabled > ADD TO BAG </button> <button type="button" class="dark-btn full" id="orderOnWhatsApp" disabled > ORDER ON WHATSAPP ↗ </button> </div> </div> </div> `;
 
-  $$("[data-size]").forEach((button) => {
+  const addButton = $("#addToBag");
+  const whatsappButton = $("#orderOnWhatsApp");
+  const sizeMessage = $("#sizeMessage");
+
+  function updateButtons() {
+    const ready = Boolean(selectedSize) && inStock;
+
+    addButton.disabled = !ready;
+    whatsappButton.disabled = !ready;
+
+    sizeMessage.textContent = selectedSize
+      ? `Selected size: ${selectedSize}`
+      : inStock
+      ? "Please select your size first."
+      : "Currently out of stock.";
+  }
+
+  // SIZE SELECTION
+  $$("#productDetail [data-size]").forEach((button) => {
     button.onclick = () => {
       selectedSize = button.dataset.size;
 
-      $$("[data-size]").forEach((b) => {
+      $$("#productDetail [data-size]").forEach((b) => {
         b.classList.toggle("selected", b === button);
       });
+
+      updateButtons();
     };
   });
 
-  $("#addToBag").onclick = () => {
-    if (!selectedSize) return toast("Please select a size");
+  // ADD TO BAG
+  addButton.onclick = () => {
+    if (!selectedSize) {
+      return toast("Please select a size first");
+    }
+
+    if (!inStock) {
+      return toast("This product is out of stock");
+    }
+
+    const totalInCart = cart
+      .filter((item) => item.id === p.id)
+      .reduce((sum, item) => sum + Number(item.qty || 0), 0);
+
+    if (totalInCart >= Number(p.stock)) {
+      return toast("Maximum available stock is already in your bag");
+    }
 
     const item = cart.find((x) => x.id === p.id && x.size === selectedSize);
 
@@ -346,8 +358,41 @@ function openProduct(id) {
     renderCart();
 
     $("#productModal").classList.remove("show");
-    toast("Added to your bag");
+    toast("Added to your bag!");
   };
+
+  // ORDER DIRECTLY ON WHATSAPP
+  whatsappButton.onclick = () => {
+    if (!selectedSize) {
+      return toast("Please select a size first");
+    }
+
+    if (!inStock) {
+      return toast("This product is out of stock");
+    }
+
+    if (!settings.whatsapp) {
+      return toast("WhatsApp number not configured yet");
+    }
+
+    const message =
+      `Hello PURGABHA HOUSE RJ 18!\n\n` +
+      `I want to order this product:\n\n` +
+      `Product: ${p.name}\n` +
+      `Category: ${p.category}\n` +
+      `Price: ${money(p.price)}\n` +
+      `Selected Size: ${selectedSize}\n` +
+      `Quantity: 1\n\n` +
+      `Please confirm availability and delivery details.`;
+
+    window.open(
+      `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  updateButtons();
 
   $("#productModal").classList.add("show");
 }
@@ -395,6 +440,18 @@ function changeQty(key, delta) {
   const item = cart.find((x) => x.id === id && x.size === size);
 
   if (!item) return;
+
+  const p = products.find((x) => x.id === id);
+
+  if (delta > 0 && p) {
+    const totalInCart = cart
+      .filter((x) => x.id === id)
+      .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+
+    if (totalInCart >= Number(p.stock)) {
+      return toast("Maximum available stock reached");
+    }
+  }
 
   item.qty += delta;
 
@@ -644,7 +701,7 @@ function renderOwner() {
   $("#inventoryList").innerHTML = products.length
     ? products
         .map(
-          (p) => ` <div class="inventory-row"> <span> <b>${esc(p.name)}</b><br> <small>${esc(p.category)} · ${money(p.price)}</small> </span> <span> Stock: <b>${Number(p.stock || 0)}</b> </span> <span> <button data-stock="${esc(p.id)}">Update stock</button> <button data-del="${esc(p.id)}">Delete</button> </span> </div> `
+          (p) => ` <div class="inventory-row"> <span> <b>${esc(p.name)}</b><br> <small>${esc(p.category)} · ${money(p.price)}</small> </span> <span>Stock: <b>${Number(p.stock || 0)}</b></span> <span> <button data-stock="${esc(p.id)}">Update stock</button> <button data-del="${esc(p.id)}">Delete</button> </span> </div> `
         )
         .join("")
     : '<p class="muted">No products added yet.</p>';

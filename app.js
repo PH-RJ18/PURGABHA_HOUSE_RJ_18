@@ -45,13 +45,13 @@ const STORE_PHOTOS = {
   photo3:
     "./photo.03.jpg",
   photo4:
-    "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=85",
+    "./photo.04.jpg",
   photo5:
-    "https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?auto=format&fit=crop&w=1000&q=85",
+    "./photo.05.jpg",
   photo6:
-    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=1000&q=85",
+    "./photo.06.jpg",
   photo7:
-    "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85",
+    "./photo.07.jpg",
 };
 
 const app = initializeApp(firebaseConfig);

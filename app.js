@@ -32,7 +32,7 @@ const OWNER_UID = "srizTZmgrMaB6BJELcAbfWmu8pc2";
 const CLOUD_NAME = "kcrlny4c";
 const UPLOAD_PRESET = "purgabha_products";
 const EMAILJS_SERVICE_ID = "service_xlu8g6j";
-const EMAILJS_TEMPLATE_ID = "template_818k6ho";
+const EMAILJS_TEMPLATE_ID = "template_ac17z1e";
 const EMAILJS_PUBLIC_KEY = "GilkhNMC_W_K9gSmw";
 const OWNER_NOTIFICATION_EMAIL = ""; // Optional: add the store notification email if your EmailJS template needs it.
 
@@ -122,7 +122,7 @@ async function recordVisitor(name) {
     await emailjs.send(
       EMAILJS_SERVICE_ID,
       EMAILJS_TEMPLATE_ID,
-      { const EMAILJS_TEMPLATE_ID = "template_ac17z1e";
+      { 
         visitor_name: name,
         visit_time: visitTime,
         website_url: window.location.href,

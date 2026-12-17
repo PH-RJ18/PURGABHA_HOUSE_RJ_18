@@ -39,7 +39,7 @@ const OWNER_NOTIFICATION_EMAIL = ""; // Optional: add the store notification ema
 /* ===================== EDIT YOUR 7 HOME PHOTOS HERE ===================== Replace each URL with your own image URL later. These are temporary Unsplash fashion-photo placeholders. */
 const STORE_PHOTOS = {
   photo1:
-    "https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&w=1400&q=85",
+    "photo.01",
   photo2:
     "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=1000&q=85",
   photo3:

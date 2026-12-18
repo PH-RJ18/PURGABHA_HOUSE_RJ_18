@@ -17,7 +17,6 @@ import {
   getDoc,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import emailjs from "https://cdn.jsdelivr.net/npm/@emailjs/browser@4/+esm";
 
 /* ===================== ACCOUNT SETTINGS ===================== */
 const firebaseConfig = {
@@ -31,10 +30,8 @@ const firebaseConfig = {
 const OWNER_UID = "srizTZmgrMaB6BJELcAbfWmu8pc2";
 const CLOUD_NAME = "kcrlny4c";
 const UPLOAD_PRESET = "purgabha_products";
-const EMAILJS_SERVICE_ID = "service_xlu8g6j";
-const EMAILJS_TEMPLATE_ID = "template_ac17z1e";
-const EMAILJS_PUBLIC_KEY = "GilkhNMC_W_K9gSmw";
-const OWNER_NOTIFICATION_EMAIL = "";
+const VISITOR_EMAIL_ENDPOINT =
+  "https://script.google.com/macros/s/AKfycbyDAtYeJsPDqFpQWk5VEDwE_UaqxaRVhdUNn6SCdHdTxJFi0B5ePB-EaTBwc7ftmjkeOg/exec";
 
 const STORE_PHOTOS = {
   photo1: "./Photo.1.jpg",
@@ -156,48 +153,40 @@ function availableSizes(p) {
   return productSizes(p).filter((size) => sizeStock(p, size) > 0);
 }
 
-/* ===================== VISITOR TRACKING ===================== */
-async function recordVisitor(name) {
-  const now = new Date();
-  const visitTime = now.toLocaleString("en-IN", {
+/* ===================== VISITOR EMAIL (NO DATABASE STORAGE) ===================== */
+function indiaVisitTime() {
+  return new Date().toLocaleString("en-IN", {
     dateStyle: "medium",
     timeStyle: "medium",
     timeZone: "Asia/Kolkata",
   });
-  await addDoc(collection(db, "visitors"), {
-    name: name.slice(0, 60),
-    visitedAt: serverTimestamp(),
-    visitTimeIndia: visitTime,
-    page: window.location.href,
-    userAgent: navigator.userAgent.slice(0, 180),
-  });
-  try {
-    await emailjs.send(
-      EMAILJS_SERVICE_ID,
-      EMAILJS_TEMPLATE_ID,
-      {
-        visitor_name: name,
-        visit_time: visitTime,
-        website_url: window.location.href,
-        to_email: OWNER_NOTIFICATION_EMAIL,
-      },
-      { publicKey: EMAILJS_PUBLIC_KEY }
+}
+async function sendVisitorEmail(name) {
+  if (
+    !VISITOR_EMAIL_ENDPOINT ||
+    VISITOR_EMAIL_ENDPOINT.includes("PASTE_GOOGLE_APPS_SCRIPT")
+  ) {
+    throw new Error(
+      "Visitor email is not configured yet. Add the Google Apps Script Web App URL in app.js."
     );
-  } catch (error) {
-    console.warn("Visitor email notification did not send:", error);
-    toast("Visit saved. Email notification could not be sent.");
   }
+  const payload = {
+    visitor_name: name.slice(0, 60),
+    website_url: window.location.href,
+    visit_time: indiaVisitTime(),
+    website_note: $("#visitorForm [name=website_note]")?.value || "",
+  };
+  // no-cors avoids a browser preflight. Apps Script sends the email and does not write to a Sheet/database.
+  await fetch(VISITOR_EMAIL_ENDPOINT, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+  });
 }
 async function initialiseVisitor() {
-  const savedName = localStorage.getItem("ph_visitor_name");
-  if (savedName) {
-    try {
-      await recordVisitor(savedName);
-    } catch (error) {
-      console.error("Visitor record error:", error);
-    }
-    return;
-  }
+  // Only a session flag is used; the visitor's name is not saved in localStorage or Firestore.
+  if (sessionStorage.getItem("ph_visitor_email_sent") === "1") return;
   $("#visitorModal")?.classList.add("show");
 }
 $("#visitorForm")?.addEventListener("submit", async (event) => {
@@ -206,16 +195,15 @@ $("#visitorForm")?.addEventListener("submit", async (event) => {
   if (!name) return;
   const button = $("#visitorSubmit");
   button.disabled = true;
-  button.textContent = "PLEASE WAIT...";
-  localStorage.setItem("ph_visitor_name", name);
+  button.textContent = "SENDING...";
   try {
-    await recordVisitor(name);
+    await sendVisitorEmail(name);
+    sessionStorage.setItem("ph_visitor_email_sent", "1");
     $("#visitorModal").classList.remove("show");
     toast("Welcome to PURGABHA HOUSE!");
   } catch (error) {
-    console.error("Could not save visitor:", error);
-    $("#visitorModal").classList.remove("show");
-    toast("Welcome! Visit log could not be saved.");
+    console.error("Visitor email submission failed:", error);
+    toast(error.message || "Could not submit visitor email. Please try again.");
   } finally {
     button.disabled = false;
     button.textContent = "ENTER STORE ↗";
@@ -241,11 +229,8 @@ $("#menuToggle").onclick = () => $(".desktop-nav").classList.toggle("open");
 
 /* ===================== PRODUCT DISPLAY ===================== */
 function productCard(p) {
-  const stock = totalStock(p);
-  const configured = isSizeStockConfigured(p);
-  const available = configured && stock > 0;
   const discount = discountPercent(p);
-  return `<article class="product-card" data-id="${esc(p.id)}"> <div class="product-image-wrap"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}" loading="lazy"> ${discount ? `<span class="discount-badge">${discount}% OFF</span>` : ""} </div> <div class="product-info"> <div><h3>${esc(p.name)}</h3><p>${esc(p.category)}</p> <div class="stock-label">${ !configured ? "SIZE STOCK NOT SET" : available ? "IN STOCK" : "OUT OF STOCK" }</div> </div> ${priceMarkup(p)} </div> <button type="button" class="dark-btn full view-details-btn" ${ !available ? "disabled" : "" }>VIEW DETAILS ↗</button> </article>`;
+  return `<article class="product-card" data-id="${esc(p.id)}"> <div class="product-image-wrap"> <img src="${esc(p.image || "")}" alt="${esc(p.name)}" loading="lazy"> ${discount ? `<span class="discount-badge">${discount}% OFF</span>` : ""} </div> <div class="product-info"> <div><h3>${esc(p.name)}</h3><p>${esc(p.category)}</p></div> ${priceMarkup(p)} </div> <button type="button" class="dark-btn full view-details-btn">VIEW DETAILS ↗</button> </article>`;
 }
 function renderProducts() {
   const search = ($("#searchInput")?.value || "").toLowerCase();
@@ -355,7 +340,7 @@ function openProduct(id) {
     sizes = productSizes(p);
   const configured = isSizeStockConfigured(p);
   const discount = discountPercent(p);
-  $("#productDetail").innerHTML = `<div class="detail-layout"> <div class="detail-image-wrap"><img src="${esc(p.image || "")}" alt="${esc( p.name )}"> ${ discount ? `<span class="discount-badge detail-discount-badge">${discount}% OFF</span>` : "" } </div> <div><p class="eyebrow">${esc(p.category)}</p><h2>${esc(p.name)}</h2> ${priceMarkup(p, "detail-pricing")} <p>${esc(p.description || "")}</p><p class="eyebrow">SELECT SIZE</p> <div class="size-options">${ sizes.length ? sizes .map((size) => { const qty = sizeStock(p, size); return `<button type="button" data-size="${esc(size)}" ${ !configured || qty <= 0 ? "disabled" : "" }>${esc(size)}${configured ? ` · ${qty}` : ""}</button>`; }) .join("") : '<p class="small-note">Sizes not available.</p>' }</div> <p class="small-note" id="sizeMessage">${ configured ? "Please select your size first." : "Size-wise stock is not set yet. Please contact the store." }</p> <div class="product-action-buttons"><button type="button" class="dark-btn full" id="addToBag" disabled>ADD TO BAG</button> <button type="button" class="dark-btn full" id="orderOnWhatsApp" disabled>ORDER ON WHATSAPP ↗</button></div> </div></div>`;
+  $("#productDetail").innerHTML = `<div class="detail-layout"> <div class="detail-image-wrap"><img src="${esc(p.image || "")}" alt="${esc( p.name )}"> ${ discount ? `<span class="discount-badge detail-discount-badge">${discount}% OFF</span>` : "" } </div> <div><p class="eyebrow">${esc(p.category)}</p><h2>${esc(p.name)}</h2> ${priceMarkup(p, "detail-pricing")} <p>${esc(p.description || "")}</p><p class="eyebrow">SELECT SIZE</p> <div class="size-options">${ sizes.length ? sizes .map((size) => { const qty = sizeStock(p, size); return `<button type="button" data-size="${esc(size)}" ${ !configured || qty <= 0 ? "disabled" : "" }>${esc(size)}</button>`; }) .join("") : '<p class="small-note">Sizes not available.</p>' }</div> <p class="small-note" id="sizeMessage">${ configured ? "Please select your size first." : "Size-wise stock is not set yet. Please contact the store." }</p> <div class="product-action-buttons"><button type="button" class="dark-btn full" id="addToBag" disabled>ADD TO BAG</button> <button type="button" class="dark-btn full" id="orderOnWhatsApp" disabled>ORDER ON WHATSAPP ↗</button></div> </div></div>`;
   const addButton = $("#addToBag"),
     whatsappButton = $("#orderOnWhatsApp"),
     sizeMessage = $("#sizeMessage");
@@ -365,7 +350,7 @@ function openProduct(id) {
     addButton.disabled = !ready;
     whatsappButton.disabled = !ready;
     sizeMessage.textContent = selectedSize
-      ? `Selected size: ${selectedSize} · ${sizeStock( p, selectedSize )} available`
+      ? `Selected size: ${selectedSize}`
       : configured
       ? "Please select your size first."
       : "Size-wise stock is not set yet. Please contact the store.";
@@ -417,7 +402,7 @@ function renderCart() {
           if (!p) return "";
           const qty = number(item.qty),
             available = sizeStock(p, item.size);
-          return `<div class="cart-row"><img src="${esc( p.image || "" )}" alt="${esc(p.name)}"><div> <h4>${esc(p.name)}</h4><p>Size: ${esc(item.size)} · ${money( priceOf(p) )}</p> <div class="qty"><button data-dec="${esc(p.id)}|${esc( item.size )}">−</button>${qty}<button data-inc="${esc(p.id)}|${esc( item.size )}">+</button></div> <small class="cart-stock-note">${available} available in this size</small></div><b>${money( priceOf(p) * qty )}</b></div>`;
+          return `<div class="cart-row"><img src="${esc( p.image || "" )}" alt="${esc(p.name)}"><div> <h4>${esc(p.name)}</h4><p>Size: ${esc(item.size)} · ${money( priceOf(p) )}</p> <div class="qty"><button data-dec="${esc(p.id)}|${esc( item.size )}">−</button>${qty}<button data-inc="${esc(p.id)}|${esc( item.size )}">+</button></div> </div><b>${money(priceOf(p) * qty)}</b></div>`;
         })
         .join("")
     : '<p class="muted">Your bag is empty.</p>';
@@ -479,359 +464,4 @@ $("#checkoutBtn").onclick = () => {
   openAddressForm(message);
 };
 
-/* ===================== MODALS AND TABS ===================== */
-$("#ownerOpen").onclick = () => $("#ownerModal").classList.add("show");
-$$("[data-close]").forEach((button) => {
-  button.onclick = () => $("#" + button.dataset.close).classList.remove("show");
-});
-$$(".overlay").forEach((overlay) =>
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay && overlay.id !== "visitorModal")
-      overlay.classList.remove("show");
-  })
-);
-$$(".owner-tab").forEach((button) => {
-  button.onclick = () => {
-    $$(".owner-tab").forEach((b) => b.classList.toggle("active", b === button));
-    $$(".owner-panel").forEach((panel) => panel.classList.remove("active"));
-    $("#" + button.dataset.tab + "Tab").classList.add("active");
-  };
-});
-
-/* ===================== AUTHENTICATION ===================== */
-$("#ownerLoginForm").onsubmit = async (event) => {
-  event.preventDefault();
-  $("#loginMessage").textContent = "Signing in...";
-  try {
-    await signInWithEmailAndPassword(
-      auth,
-      $("#ownerEmail").value.trim(),
-      $("#ownerPassword").value
-    );
-  } catch (error) {
-    console.error(error);
-    $("#loginMessage").textContent =
-      "Sign in failed. Check your email and password.";
-  }
-};
-onAuthStateChanged(auth, async (user) => {
-  if (user && user.uid === OWNER_UID) {
-    currentOwner = user;
-    $("#ownerLogin").hidden = true;
-    $("#ownerDashboard").hidden = false;
-    $("#loginMessage").textContent = "";
-    renderOwner();
-  } else {
-    if (user) await signOut(auth);
-    currentOwner = null;
-    $("#ownerLogin").hidden = false;
-    $("#ownerDashboard").hidden = true;
-  }
-});
-$("#ownerLogout").onclick = async () => {
-  await signOut(auth);
-  toast("Signed out");
-};
-
-/* ===================== PUBLIC PRODUCT FEED ===================== */
-onSnapshot(
-  collection(db, "products"),
-  (snapshot) => {
-    products = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
-    renderProducts();
-    renderCart();
-    renderOwner();
-  },
-  (error) => {
-    console.error("Products listener:", error);
-    toast("Could not load products. Check Firestore rules.");
-  }
-);
-
-/* ===================== CLOUDINARY IMAGE UPLOAD ===================== */
-async function uploadProductImage(file) {
-  if (!file) throw new Error("Please select a product photo.");
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
-    throw new Error("Choose a JPG, PNG or WEBP image.");
-  if (file.size > 5 * 1024 * 1024)
-    throw new Error("Photo must be smaller than 5 MB.");
-  const form = new FormData();
-  form.append("file", file);
-  form.append("upload_preset", UPLOAD_PRESET);
-  form.append("folder", "purgabha-products");
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
-    { method: "POST", body: form }
-  );
-  const result = await response.json();
-  if (!response.ok)
-    throw new Error(result.error?.message || "Photo upload failed.");
-  return result.secure_url;
-}
-$("#imageFile").addEventListener("change", (event) => {
-  const file = event.target.files[0],
-    preview = $("#imagePreview");
-  if (!file) {
-    preview.hidden = true;
-    return;
-  }
-  preview.src = URL.createObjectURL(file);
-  preview.hidden = false;
-  $("#uploadStatus").textContent = "Photo selected. Ready to upload.";
-});
-
-/* Parse size stock text like: S:5, M:8, L:4, XL:2 */
-function parseSizeStock(sizesText, stockText) {
-  const sizes = sizesText
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
-  const map = {};
-  const pairs = stockText
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
-  for (const pair of pairs) {
-    const match = pair.match(/^(.+?)\s*:\s*(\d+)$/);
-    if (!match)
-      throw new Error(
-        `Invalid stock entry "${pair}". Use format S:5, M:8, L:3.`
-      );
-    const size = match[1].trim(),
-      qty = Number(match[2]);
-    if (!sizes.includes(size))
-      throw new Error(`Stock size "${size}" is not in the Sizes field.`);
-    map[size] = qty;
-  }
-  for (const size of sizes) if (!(size in map)) map[size] = 0;
-  return { sizes, stockBySize: map };
-}
-$("#productForm").onsubmit = async (event) => {
-  event.preventDefault();
-  if (!currentOwner || currentOwner.uid !== OWNER_UID)
-    return toast("Owner sign in required");
-  const form = event.currentTarget,
-    data = new FormData(form),
-    button = $("#addProductButton"),
-    file = data.get("imageFile");
-  const mrp = Number(data.get("mrp")),
-    price = Number(data.get("price"));
-  if (
-    !Number.isFinite(mrp) ||
-    !Number.isFinite(price) ||
-    mrp <= 0 ||
-    price <= 0 ||
-    price > mrp
-  ) {
-    return toast(
-      "Enter valid prices. Selling price cannot be higher than MRP."
-    );
-  }
-  let stockData;
-  try {
-    stockData = parseSizeStock(
-      String(data.get("sizes")),
-      String(data.get("sizeStock"))
-    );
-  } catch (error) {
-    $("#uploadStatus").textContent = error.message;
-    return toast(error.message);
-  }
-  button.disabled = true;
-  button.textContent = "UPLOADING PHOTO...";
-  $("#uploadStatus").textContent = "Uploading photo to Cloudinary...";
-  try {
-    const imageUrl = await uploadProductImage(file);
-    $("#uploadStatus").textContent = "Saving product...";
-    const stockTotal = Object.values(stockData.stockBySize).reduce(
-      (a, b) => a + b,
-      0
-    );
-    await addDoc(collection(db, "products"), {
-      name: String(data.get("name")).trim(),
-      category: data.get("category"),
-      mrp,
-      price,
-      image: imageUrl,
-      sizes: stockData.sizes,
-      stockBySize: stockData.stockBySize,
-      stock: stockTotal,
-      description: String(data.get("description") || "").trim(),
-      createdAt: serverTimestamp(),
-    });
-    form.reset();
-    $("#imagePreview").hidden = true;
-    $("#uploadStatus").textContent = "Product added successfully!";
-    toast("Product added!");
-  } catch (error) {
-    console.error(error);
-    $("#uploadStatus").textContent = error.message;
-    toast(error.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = "UPLOAD PHOTO & ADD PRODUCT";
-  }
-};
-
-/* ===================== OWNER INVENTORY ===================== */
-function renderOwner() {
-  if (!currentOwner) return;
-  $("#statProducts").textContent = products.length;
-  $("#statStock").textContent = products.reduce(
-    (sum, p) => sum + totalStock(p),
-    0
-  );
-  $("#inventoryList").innerHTML = products.length
-    ? products
-        .map((p) => {
-          const configured = isSizeStockConfigured(p);
-          const stockText = configured
-            ? productSizes(p)
-                .map((s) => `${esc(s)}: ${sizeStock(p, s)}`)
-                .join(" · ")
-            : "Size-wise stock not set";
-          const discount = discountPercent(p);
-          return `<div class="inventory-row inventory-row-product"> <div class="inventory-product-main"><b>${esc(p.name)}</b><br><small>${esc( p.category )} · MRP ${money(mrpOf(p))} · Selling ${money(priceOf(p))}${ discount ? ` · ${discount}% OFF` : "" }</small><br><small class="inventory-size-stock">${stockText}</small></div> <div class="inventory-actions"><button data-stock="${esc( p.id )}">Edit size stock</button><button data-price="${esc( p.id )}">Edit prices</button><button data-del="${esc( p.id )}">Delete</button></div> </div>`;
-        })
-        .join("")
-    : '<p class="muted">No products added yet.</p>';
-
-  $$("[data-stock]").forEach((button) => {
-    button.onclick = async () => {
-      const p = products.find((x) => x.id === button.dataset.stock);
-      if (!p) return;
-      const sizes = productSizes(p);
-      if (!sizes.length)
-        return toast("This product has no sizes. Edit the product data first.");
-      const existing = isSizeStockConfigured(p) ? p.stockBySize : {};
-      const newMap = {};
-      for (const size of sizes) {
-        const value = prompt(
-          `Enter available stock for size ${size}:`,
-          existing[size] ?? 0
-        );
-        if (value === null) return;
-        if (!/^\d+$/.test(value.trim()))
-          return toast(`Enter a whole number for size ${size}`);
-        newMap[size] = Number(value);
-      }
-      try {
-        const stock = Object.values(newMap).reduce((a, b) => a + b, 0);
-        await updateDoc(doc(db, "products", p.id), {
-          stockBySize: newMap,
-          stock,
-        });
-        toast("Size-wise stock updated");
-      } catch (error) {
-        console.error(error);
-        toast("Could not update size stock");
-      }
-    };
-  });
-  $$("[data-price]").forEach((button) => {
-    button.onclick = async () => {
-      const p = products.find((x) => x.id === button.dataset.price);
-      if (!p) return;
-      const mrpInput = prompt("Enter MRP (₹):", mrpOf(p));
-      if (mrpInput === null) return;
-      const priceInput = prompt("Enter selling price (₹):", priceOf(p));
-      if (priceInput === null) return;
-      const mrp = Number(mrpInput),
-        price = Number(priceInput);
-      if (
-        !Number.isFinite(mrp) ||
-        !Number.isFinite(price) ||
-        mrp <= 0 ||
-        price <= 0 ||
-        price > mrp
-      ) {
-        return toast(
-          "Invalid prices. Selling price must be equal to or below MRP."
-        );
-      }
-      try {
-        await updateDoc(doc(db, "products", p.id), { mrp, price });
-        toast("Prices updated. Discount recalculated automatically.");
-      } catch (error) {
-        console.error(error);
-        toast("Could not update prices");
-      }
-    };
-  });
-  $$("[data-del]").forEach((button) => {
-    button.onclick = async () => {
-      if (!confirm("Delete this product?")) return;
-      try {
-        await deleteDoc(doc(db, "products", button.dataset.del));
-        toast("Product deleted");
-      } catch (error) {
-        console.error(error);
-        toast("Could not delete product");
-      }
-    };
-  });
-}
-
-/* ===================== STORE SETTINGS ===================== */
-async function loadSettings() {
-  try {
-    const result = await getDoc(doc(db, "settings", "store"));
-    if (result.exists()) settings = { ...settings, ...result.data() };
-    $("#ownerWhatsApp").value = settings.whatsapp || "";
-    $("#ownerTagline").value = settings.tagline || "";
-    $("#supportStatus").textContent = settings.whatsapp
-      ? "WhatsApp support is configured."
-      : "WhatsApp number not configured yet.";
-    renderProducts();
-    renderCart();
-  } catch (error) {
-    console.error(error);
-    toast("Could not load store settings");
-  }
-}
-loadSettings();
-$("#saveWhatsApp").onclick = async () => {
-  const numberValue = $("#ownerWhatsApp").value.replace(/\D/g, "");
-  if (numberValue && numberValue.length < 10)
-    return toast("Enter a valid number with country code");
-  try {
-    await setDoc(
-      doc(db, "settings", "store"),
-      { whatsapp: numberValue },
-      { merge: true }
-    );
-    settings.whatsapp = numberValue;
-    renderProducts();
-    renderCart();
-    $("#supportStatus").textContent = numberValue
-      ? "WhatsApp support is configured."
-      : "WhatsApp number not configured yet.";
-    toast("WhatsApp number saved");
-  } catch (error) {
-    console.error(error);
-    toast("Could not save WhatsApp number");
-  }
-};
-$("#saveTagline").onclick = async () => {
-  const tagline = $("#ownerTagline").value.trim();
-  try {
-    await setDoc(doc(db, "settings", "store"), { tagline }, { merge: true });
-    settings.tagline = tagline;
-    toast("Tagline saved");
-  } catch (error) {
-    console.error(error);
-    toast("Could not save tagline");
-  }
-};
-$("#supportWhatsApp").onclick = () => {
-  if (!settings.whatsapp) return toast("WhatsApp number is not configured yet");
-  window.open(
-    `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent( "Hello PURGABHA HOUSE RJ 18, I need help." )}`,
-    "_blank",
-    "noopener"
-  );
-};
-
-$("#year").textContent = new Date().getFullYear();
-renderProducts();
-renderCart();
+/* ===================== MODALS AND TABS ====================

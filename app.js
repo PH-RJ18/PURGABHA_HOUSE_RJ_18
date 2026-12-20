@@ -35,7 +35,7 @@ const VISITOR_EMAIL_ENDPOINT = "https://script.google.com/macros/s/AKfycbyDAtYeJ
 const STORE_PHOTOS = {
   photo1: "./Photo.1.jpg",
   photo2: "./Photos.002.jpg",
-  photo3: "./Photos.003.jpg",
+  photo3: "./Photos.03.jpg",
   photo4: "./Photos.004.jpg",
   photo5: "./Photos.005.jpg",
   photo6: "./Photos.006.jpg",
